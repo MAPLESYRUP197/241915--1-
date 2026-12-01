@@ -1,0 +1,30 @@
+Lifecycle evidence for the instrumented protected route: POST /api/requests
+(captured from the real server started with TRACE_LIFECYCLE=true; the [HTTP] line is the final request log)
+
+== A) SUCCESS - POST /api/requests, valid token + valid body -> 201
+   [lifecycle] Middleware: request id created
+   [lifecycle] Guard: JwtAuthGuard
+   [lifecycle] Guard: RolesGuard
+   [lifecycle] Interceptor: entry
+   [lifecycle] Pipe: ValidationPipe (body)
+   [lifecycle] Pipe: ValidationPipe (custom)
+   [lifecycle] Controller: RequestsController.create
+   [lifecycle] Service: RequestsService.create
+   [lifecycle] Interceptor: return (response wrapped)
+   [HTTP] f5ff0066-d653-40c9-8e68-6f35114ce5f8 POST /api/requests 201 7ms
+
+== B) AUTHENTICATION FAILURE - POST /api/requests, no token -> 401
+   [lifecycle] Middleware: request id created
+   [lifecycle] Guard: JwtAuthGuard
+   [HTTP] 0e3f42f5-1498-46a0-9716-16df29a90295 POST /api/requests 401 3ms
+
+== C) VALIDATION FAILURE - POST /api/requests, valid token, description too short -> 400
+   [lifecycle] Middleware: request id created
+   [lifecycle] Guard: JwtAuthGuard
+   [lifecycle] Guard: RolesGuard
+   [lifecycle] Interceptor: entry
+   [lifecycle] Pipe: ValidationPipe (body)
+   [lifecycle] Pipe: ValidationPipe (custom)
+   [lifecycle] Interceptor: error passes through
+   [HTTP] a94009a7-1fc0-409a-8dc9-81fe361311d3 POST /api/requests 400 4ms
+

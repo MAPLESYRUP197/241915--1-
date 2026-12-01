@@ -1,0 +1,39 @@
+PASS test/fixflow.spec.ts (5.737 s)
+  FixFlow API
+    accounts and access control
+      ✓ registers a requester, hides the hash, normalizes the email, rejects duplicates (108 ms)
+      ✓ rejects role escalation, extra fields and weak passwords (51 ms)
+      ✓ logs in, and rejects a wrong password or unknown email with 401 (35 ms)
+      ✓ rejects missing, invalid and expired tokens with 401 (34 ms)
+      ✓ blocks cross-role operations with 403 (51 ms)
+      ✓ blocks access to another requester's record (403) but not a missing one (404) (45 ms)
+    categories and request discovery
+      ✓ lists active categories, manages them as dispatcher, and keeps old requests after deactivation (56 ms)
+      ✓ combines search, filters and pagination, with role scoping before totals (60 ms)
+      ✓ rejects invalid pagination, filters, unknown query fields and malformed ids (73 ms)
+    request workflow
+      ✓ validates creation and rejects unknown, forbidden and short fields (55 ms)
+      ✓ runs the full flow OPEN -> ASSIGNED -> IN_PROGRESS -> RESOLVED -> CLOSED, then feedback and dashboards (47 ms)
+      ✓ rejects completion before start, unassigned technicians, and edit/cancel after assignment (60 ms)
+      ✓ edits and cancels OPEN requests; edits are validated and cannot change protected fields (53 ms)
+      ✓ rejects a sixth active request, a fourth technician job, and an unsupported category (62 ms)
+      ✓ reopens with a reason, clears the assignment, keeps history, and re-attributes feedback (67 ms)
+      ✓ rounds the average rating to two decimals (70 ms)
+      ✓ rejects a reopen when the owner already has five active requests (59 ms)
+    competing requests near a limit
+      ✓ never lets more than five active requests exist when creates race (43 ms)
+      ✓ never lets a technician pass three jobs when assignments race (61 ms)
+      ✓ lets only one of two competing assignments win for the same request (29 ms)
+    request id and response wrapping
+      ✓ adds X-Request-Id, wraps successes, and leaves errors as normal Nest errors (31 ms)
+
+PASS test/fake-store.spec.ts
+  Storage replacement through the FIXFLOW_STORE token
+    ✓ the same services now work on the fake data (16 ms)
+    ✓ the seeded users do not exist here (4 ms)
+
+Test Suites: 2 passed, 2 total
+Tests:       23 passed, 23 total
+Snapshots:   0 total
+Time:        6.315 s, estimated 7 s
+Ran all test suites.

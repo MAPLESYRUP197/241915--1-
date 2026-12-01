@@ -1,0 +1,645 @@
+newman
+
+FixFlow API
+
+❏ 0. Setup - log in the seeded accounts
+↳ Login dispatcher (Dina)  [200]
+  POST http://localhost:3100/api/auth/login [200 OK, 677B, 137ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Login technician Ahmed (categories 1,3)  [200]
+  POST http://localhost:3100/api/auth/login [200 OK, 679B, 101ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Login technician Bilal (categories 2,4)  [200]
+  POST http://localhost:3100/api/auth/login [200 OK, 679B, 93ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Login technician Usman (all categories)  [200]
+  POST http://localhost:3100/api/auth/login [200 OK, 679B, 91ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+❏ 1. Registration, login and tokens
+↳ Register requester A  [201]
+  POST http://localhost:3100/api/auth/register [201 Created, 466B, 93ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+  ✓  role is REQUESTER and no hash returned
+
+↳ Register duplicate email (different letter case)  [409]
+  POST http://localhost:3100/api/auth/register [409 Conflict, 370B, 92ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Register with role escalation  [400]
+  POST http://localhost:3100/api/auth/register [400 Bad Request, 381B, 4ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Register with weak password  [400]
+  POST http://localhost:3100/api/auth/register [400 Bad Request, 391B, 4ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Login requester A  [200]
+  POST http://localhost:3100/api/auth/login [200 OK, 690B, 94ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  token is returned
+
+↳ Login with wrong password  [401]
+  POST http://localhost:3100/api/auth/login [401 Unauthorized, 376B, 91ms]
+  ✓  status is 401
+  ✓  error response is not wrapped and has a message
+
+↳ Register requester B  [201]
+  POST http://localhost:3100/api/auth/register [201 Created, 466B, 101ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Login requester B  [200]
+  POST http://localhost:3100/api/auth/login [200 OK, 690B, 93ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Protected route without token  [401]
+  GET http://localhost:3100/api/categories [401 Unauthorized, 392B, 5ms]
+  ✓  status is 401
+  ✓  error response is not wrapped and has a message
+
+↳ Protected route with invalid token  [401]
+  GET http://localhost:3100/api/categories [401 Unauthorized, 375B, 2ms]
+  ✓  status is 401
+  ✓  error response is not wrapped and has a message
+
+↳ Protected route with expired token (run: npm run token:expired)  [401]
+  GET http://localhost:3100/api/categories [401 Unauthorized, 375B, 3ms]
+  ✓  status is 401
+  ✓  error response is not wrapped and has a message
+
+❏ 2. Categories
+↳ List active categories (requester)  [200]
+  GET http://localhost:3100/api/categories [200 OK, 776B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  4 or more, all active
+
+↳ Requester tries to create a category  [403]
+  POST http://localhost:3100/api/categories [403 Forbidden, 380B, 2ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Dispatcher creates a category  [201]
+  POST http://localhost:3100/api/categories [201 Created, 469B, 2ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+  ✓  active by default
+
+↳ Duplicate category name  [409]
+  POST http://localhost:3100/api/categories [409 Conflict, 383B, 6ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Category with short description  [400]
+  POST http://localhost:3100/api/categories [400 Bad Request, 409B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Update with empty body  [400]
+  PATCH http://localhost:3100/api/categories/5 [400 Bad Request, 382B, 8ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Update with active as text instead of boolean  [400]
+  PATCH http://localhost:3100/api/categories/5 [400 Bad Request, 381B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Deactivate the category  [200]
+  PATCH http://localhost:3100/api/categories/5 [200 OK, 465B, 4ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  now inactive
+
+↳ Inactive category is not listed  [200]
+  GET http://localhost:3100/api/categories [200 OK, 776B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  id missing
+
+↳ New request in the inactive category  [400]
+  POST http://localhost:3100/api/requests [400 Bad Request, 389B, 4ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Update a category that does not exist  [404]
+  PATCH http://localhost:3100/api/categories/99999 [404 Not Found, 363B, 3ms]
+  ✓  status is 404
+  ✓  error response is not wrapped and has a message
+
+❏ 3. Full workflow: OPEN > ASSIGNED > IN_PROGRESS > RESOLVED > CLOSED, feedback, dashboards
+↳ A creates request R1 (Electrical)  [201]
+  POST http://localhost:3100/api/requests [201 Created, 737B, 3ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+  ✓  status OPEN, owner from token
+
+↳ Short description  [400]
+  POST http://localhost:3100/api/requests [400 Bad Request, 409B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Unknown body field (status)  [400]
+  POST http://localhost:3100/api/requests [400 Bad Request, 440B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid priority value  [400]
+  POST http://localhost:3100/api/requests [400 Bad Request, 415B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Malformed id in the URL  [400]
+  GET http://localhost:3100/api/requests/abc [400 Bad Request, 383B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ B reads A's request  [403]
+  GET http://localhost:3100/api/requests/5 [403 Forbidden, 384B, 3ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Unassigned technician reads it  [403]
+  GET http://localhost:3100/api/requests/5 [403 Forbidden, 384B, 3ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Missing request  [404]
+  GET http://localhost:3100/api/requests/999999 [404 Not Found, 362B, 3ms]
+  ✓  status is 404
+  ✓  error response is not wrapped and has a message
+
+↳ A edits R1  [200]
+  PATCH http://localhost:3100/api/requests/5 [200 OK, 735B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  changed
+
+↳ Edit with forbidden field (status)  [400]
+  PATCH http://localhost:3100/api/requests/5 [400 Bad Request, 383B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Edit with empty body  [400]
+  PATCH http://localhost:3100/api/requests/5 [400 Bad Request, 382B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Requester tries to assign  [403]
+  POST http://localhost:3100/api/requests/5/assign [403 Forbidden, 380B, 2ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Assign to technician with unsupported category (Bilal)  [400]
+  POST http://localhost:3100/api/requests/5/assign [400 Bad Request, 403B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Assign to Ahmed  [200]
+  POST http://localhost:3100/api/requests/5/assign [200 OK, 736B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  status in body is ASSIGNED
+
+↳ Edit after assignment  [409]
+  PATCH http://localhost:3100/api/requests/5 [409 Conflict, 375B, 3ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Cancel after assignment  [409]
+  POST http://localhost:3100/api/requests/5/cancel [409 Conflict, 378B, 2ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Resolve before starting  [409]
+  POST http://localhost:3100/api/requests/5/resolve [409 Conflict, 384B, 4ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Unassigned technician starts it (Usman)  [403]
+  POST http://localhost:3100/api/requests/5/start [403 Forbidden, 380B, 3ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Ahmed starts  [200]
+  POST http://localhost:3100/api/requests/5/start [200 OK, 739B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  status in body is IN_PROGRESS
+
+↳ Resolve with a short note  [400]
+  POST http://localhost:3100/api/requests/5/resolve [400 Bad Request, 412B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Ahmed resolves  [200]
+  POST http://localhost:3100/api/requests/5/resolve [200 OK, 776B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  status in body is RESOLVED
+
+↳ Technician tries to close  [403]
+  POST http://localhost:3100/api/requests/5/close [403 Forbidden, 380B, 3ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ B tries to close A's request  [403]
+  POST http://localhost:3100/api/requests/5/close [403 Forbidden, 381B, 3ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ A closes R1  [200]
+  POST http://localhost:3100/api/requests/5/close [200 OK, 774B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  status in body is CLOSED
+
+↳ Feedback with rating 6  [400]
+  POST http://localhost:3100/api/requests/5/feedback [400 Bad Request, 384B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ B gives feedback on A's request  [403]
+  POST http://localhost:3100/api/requests/5/feedback [403 Forbidden, 381B, 3ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ A gives feedback (5)  [201]
+  POST http://localhost:3100/api/requests/5/feedback [201 Created, 499B, 4ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+  ✓  attributed to Ahmed
+
+↳ Duplicate feedback  [409]
+  POST http://localhost:3100/api/requests/5/feedback [409 Conflict, 390B, 2ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Details with assignment and history  [200]
+  GET http://localhost:3100/api/requests/5 [200 OK, 1.55kB, 6ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  5 history rows in order
+
+↳ Dashboard - requester  [200]
+  GET http://localhost:3100/api/dashboard [200 OK, 478B, 7ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  A has 1 CLOSED
+
+↳ Dashboard - technician  [200]
+  GET http://localhost:3100/api/dashboard [200 OK, 499B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  has workload and counts
+
+↳ Dashboard - dispatcher  [200]
+  GET http://localhost:3100/api/dashboard [200 OK, 1.08kB, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  system wide data
+
+❏ 4. Reopen, reassign and feedback attribution
+↳ A creates R2  [201]
+  POST http://localhost:3100/api/requests [201 Created, 744B, 2ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Early feedback on an OPEN request  [409]
+  POST http://localhost:3100/api/requests/6/feedback [409 Conflict, 387B, 5ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Assign R2 to Ahmed  [200]
+  POST http://localhost:3100/api/requests/6/assign [200 OK, 740B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Ahmed starts R2  [200]
+  POST http://localhost:3100/api/requests/6/start [200 OK, 743B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Ahmed resolves R2  [200]
+  POST http://localhost:3100/api/requests/6/resolve [200 OK, 780B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Reopen with a short reason  [400]
+  POST http://localhost:3100/api/requests/6/reopen [400 Bad Request, 404B, 4ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ B tries to reopen A's request  [403]
+  POST http://localhost:3100/api/requests/6/reopen [403 Forbidden, 381B, 4ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ A reopens R2  [200]
+  POST http://localhost:3100/api/requests/6/reopen [200 OK, 739B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  status in body is OPEN
+  ✓  assignment cleared
+
+↳ Old technician lost access  [403]
+  GET http://localhost:3100/api/requests/6 [403 Forbidden, 384B, 2ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ History is retained  [200]
+  GET http://localhost:3100/api/requests/6 [200 OK, 1.49kB, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  5 history rows kept, last one is the reopen with its reason
+
+↳ Reassign R2 to Usman  [200]
+  POST http://localhost:3100/api/requests/6/assign [200 OK, 740B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Usman starts R2  [200]
+  POST http://localhost:3100/api/requests/6/start [200 OK, 743B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Usman resolves R2  [200]
+  POST http://localhost:3100/api/requests/6/resolve [200 OK, 780B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A closes R2  [200]
+  POST http://localhost:3100/api/requests/6/close [200 OK, 778B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A gives feedback (3) on R2  [201]
+  POST http://localhost:3100/api/requests/6/feedback [201 Created, 483B, 3ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+  ✓  attributed to Usman, the last technician
+
+↳ Technician report: Usman avg 3, Ahmed avg 5, Bilal null  [200]
+  GET http://localhost:3100/api/reports/technicians [200 OK, 683B, 30ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  averages are correct
+
+❏ 5. Limits: five active requests, three technician jobs, reopen over the limit
+↳ A creates plumbing request P1  [201]
+  POST http://localhost:3100/api/requests [201 Created, 736B, 3ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A creates plumbing request P2  [201]
+  POST http://localhost:3100/api/requests [201 Created, 736B, 2ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A creates plumbing request P3  [201]
+  POST http://localhost:3100/api/requests [201 Created, 736B, 3ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A creates plumbing request P4  [201]
+  POST http://localhost:3100/api/requests [201 Created, 736B, 3ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A creates furniture request P5 (fifth active)  [201]
+  POST http://localhost:3100/api/requests [201 Created, 735B, 2ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A creates a sixth active request  [409]
+  POST http://localhost:3100/api/requests [409 Conflict, 377B, 4ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ Assign P1 to Bilal  [200]
+  POST http://localhost:3100/api/requests/7/assign [200 OK, 732B, 4ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Assign P2 to Bilal  [200]
+  POST http://localhost:3100/api/requests/8/assign [200 OK, 732B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Assign P3 to Bilal  [200]
+  POST http://localhost:3100/api/requests/9/assign [200 OK, 732B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Assign P4 to Bilal (fourth job)  [409]
+  POST http://localhost:3100/api/requests/10/assign [409 Conflict, 384B, 2ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ P4 still OPEN with only its creation history  [200]
+  GET http://localhost:3100/api/requests/10 [200 OK, 885B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  unchanged
+
+↳ Bilal starts P1  [200]
+  POST http://localhost:3100/api/requests/7/start [200 OK, 735B, 5ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ Bilal resolves P1  [200]
+  POST http://localhost:3100/api/requests/7/resolve [200 OK, 772B, 4ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A reopens P1 while having 5 active requests  [409]
+  POST http://localhost:3100/api/requests/7/reopen [409 Conflict, 377B, 2ms]
+  ✓  status is 409
+  ✓  error response is not wrapped and has a message
+
+↳ P1 is still RESOLVED  [200]
+  GET http://localhost:3100/api/requests/7 [200 OK, 1.42kB, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  unchanged
+
+↳ A cancels P4 (frees a slot)  [200]
+  POST http://localhost:3100/api/requests/10/cancel [200 OK, 736B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+
+↳ A reopens P1 now  [200]
+  POST http://localhost:3100/api/requests/7/reopen [200 OK, 731B, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  status in body is OPEN
+
+❏ 6. Search, filters, pagination and scoping
+↳ Requester: search + category + priority together  [200]
+  GET http://localhost:3100/api/requests?search=LEAK&categoryId=2&priority=HIGH [200 OK, 1.55kB, 6ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  only matching records (P1, P2, P3)
+
+↳ Requester: add status filter  [200]
+  GET http://localhost:3100/api/requests?search=leak&categoryId=2&priority=HIGH&status=ASSIGNED [200 OK, 1.18kB, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  P2 and P3
+
+↳ Pagination: page 2, limit 2, newest first  [200]
+  GET http://localhost:3100/api/requests?page=2&limit=2 [200 OK, 1.18kB, 3ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  pagination fields
+
+↳ Default pagination is page 1, limit 10  [200]
+  GET http://localhost:3100/api/requests [200 OK, 3.11kB, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  defaults
+
+↳ Requester B sees only their own (none)  [200]
+  GET http://localhost:3100/api/requests [200 OK, 440B, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  empty
+
+↳ Technician sees only assigned requests  [200]
+  GET http://localhost:3100/api/requests [200 OK, 1.61kB, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  all assigned to Bilal
+
+↳ Dispatcher sees all requests  [200]
+  GET http://localhost:3100/api/requests?limit=50 [200 OK, 4.72kB, 2ms]
+  ✓  status is 200
+  ✓  response is wrapped { success, data, requestId }
+  ✓  more than any requester
+
+↳ Invalid query page=0  [400]
+  GET http://localhost:3100/api/requests?page=0 [400 Bad Request, 379B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query page=1.5  [400]
+  GET http://localhost:3100/api/requests?page=1.5 [400 Bad Request, 381B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query page=abc  [400]
+  GET http://localhost:3100/api/requests?page=abc [400 Bad Request, 413B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query limit=0  [400]
+  GET http://localhost:3100/api/requests?limit=0 [400 Bad Request, 380B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query limit=51  [400]
+  GET http://localhost:3100/api/requests?limit=51 [400 Bad Request, 384B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query limit=abc  [400]
+  GET http://localhost:3100/api/requests?limit=abc [400 Bad Request, 451B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query status=WRONG  [400]
+  GET http://localhost:3100/api/requests?status=WRONG [400 Bad Request, 452B, 2ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query priority=URGENT  [400]
+  GET http://localhost:3100/api/requests?priority=URGENT [400 Bad Request, 415B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query categoryId=0  [400]
+  GET http://localhost:3100/api/requests?categoryId=0 [400 Bad Request, 385B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+↳ Invalid query unknown=1  [400]
+  GET http://localhost:3100/api/requests?unknown=1 [400 Bad Request, 384B, 3ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+❏ 7. Cross-role rejections
+↳ Technician creates a request  [403]
+  POST http://localhost:3100/api/requests [403 Forbidden, 380B, 2ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Dispatcher creates a request (no impersonation)  [403]
+  POST http://localhost:3100/api/requests [403 Forbidden, 380B, 2ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Requester opens the technician report  [403]
+  GET http://localhost:3100/api/reports/technicians [403 Forbidden, 380B, 2ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Technician updates a category  [403]
+  PATCH http://localhost:3100/api/categories/1 [403 Forbidden, 380B, 2ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+↳ Dispatcher starts a job  [403]
+  POST http://localhost:3100/api/requests/8/start [403 Forbidden, 380B, 3ms]
+  ✓  status is 403
+  ✓  error response is not wrapped and has a message
+
+❏ 8. Lifecycle demo (start the server with: npm run start:trace)
+↳ Success - 201  [201]
+  POST http://localhost:3100/api/requests [201 Created, 736B, 3ms]
+  ✓  status is 201
+  ✓  response is wrapped { success, data, requestId }
+  ✓  X-Request-Id header exists
+
+↳ Authentication failure - 401  [401]
+  POST http://localhost:3100/api/requests [401 Unauthorized, 392B, 2ms]
+  ✓  status is 401
+  ✓  error response is not wrapped and has a message
+
+↳ Validation failure - 400  [400]
+  POST http://localhost:3100/api/requests [400 Bad Request, 409B, 4ms]
+  ✓  status is 400
+  ✓  error response is not wrapped and has a message
+
+┌─────────────────────────┬───────────────────┬──────────────────┐
+│                         │          executed │           failed │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              iterations │                 1 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│                requests │               116 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│            test-scripts │               116 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│      prerequest-scripts │                 1 │                0 │
+├─────────────────────────┼───────────────────┼──────────────────┤
+│              assertions │               265 │                0 │
+├─────────────────────────┴───────────────────┴──────────────────┤
+│ total run duration: 3.2s                                       │
+├────────────────────────────────────────────────────────────────┤
+│ total data received: 40.22kB (approx)                          │
+├────────────────────────────────────────────────────────────────┤
+│ average response time: 11ms [min: 2ms, max: 137ms, s.d.: 27ms] │
+└────────────────────────────────────────────────────────────────┘

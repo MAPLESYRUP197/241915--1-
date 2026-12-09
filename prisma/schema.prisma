@@ -1,0 +1,125 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  REQUESTER
+  TECHNICIAN
+  DISPATCHER
+}
+
+enum RequestStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  fullName     String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  createdAt    DateTime @default(now())
+
+  supportedCategories Category[]
+
+  requestsCreated  ServiceRequest[] @relation("RequestOwner")
+  requestsAssigned ServiceRequest[] @relation("RequestTechnician")
+  requestsResolved ServiceRequest[] @relation("RequestResolver")
+  historyActions   StatusHistory[]
+  feedbackWritten  Feedback[]       @relation("FeedbackAuthor")
+  feedbackReceived Feedback[]       @relation("FeedbackTechnician")
+
+  @@map("users")
+}
+
+model Category {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique
+  description String
+  active      Boolean @default(true)
+
+  technicians User[]
+  requests    ServiceRequest[]
+
+  @@map("categories")
+}
+
+model ServiceRequest {
+  id          Int           @id @default(autoincrement())
+  title       String
+  description String
+  building    String
+  room        String
+  priority    Priority
+  status      RequestStatus @default(OPEN)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  categoryId             Int
+  requesterId            Int
+  assignedTechnicianId   Int?
+  resolvedByTechnicianId Int?
+  resolutionNote         String?
+
+  category           Category @relation(fields: [categoryId], references: [id])
+  requester          User     @relation("RequestOwner", fields: [requesterId], references: [id])
+  assignedTechnician User?    @relation("RequestTechnician", fields: [assignedTechnicianId], references: [id])
+  resolvedBy         User?    @relation("RequestResolver", fields: [resolvedByTechnicianId], references: [id])
+
+  history  StatusHistory[]
+  feedback Feedback?
+
+  @@index([requesterId, status])
+  @@index([assignedTechnicianId, status])
+  @@map("service_requests")
+}
+
+model StatusHistory {
+  id        Int            @id @default(autoincrement())
+  oldStatus RequestStatus?
+  newStatus RequestStatus
+  note      String?
+  createdAt DateTime       @default(now())
+
+  requestId Int
+  actorId   Int
+
+  request ServiceRequest @relation(fields: [requestId], references: [id])
+  actor   User           @relation(fields: [actorId], references: [id])
+
+  @@index([requestId])
+  @@map("status_history")
+}
+
+model Feedback {
+  id        Int      @id @default(autoincrement())
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  requestId    Int  @unique
+  userId       Int
+  technicianId Int?
+
+  request    ServiceRequest @relation(fields: [requestId], references: [id])
+  user       User           @relation("FeedbackAuthor", fields: [userId], references: [id])
+  technician User?          @relation("FeedbackTechnician", fields: [technicianId], references: [id])
+
+  @@map("feedback")
+}

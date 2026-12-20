@@ -8,6 +8,7 @@ import RegisterPage from './pages/RegisterPage';
 import RequestDetailsPage from './pages/RequestDetailsPage';
 import RequestsPage from './pages/RequestsPage';
 import CategoriesPage from './pages/CategoriesPage';
+import DashboardPage from './pages/DashboardPage';
 
 // All the routes of the app in one place.
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
       {/* everything below needs a logged-in user */}
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
+        <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/requests" element={<RequestsPage />} />
           <Route path="/requests/:id" element={<RequestDetailsPage />} />
 

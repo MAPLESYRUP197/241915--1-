@@ -16,6 +16,7 @@ export default function Layout() {
       <header className="topbar">
         <nav>
           <strong>FixFlow</strong>
+            <NavLink to="/dashboard">Dashboard</NavLink>
           <NavLink to="/requests" end>Requests</NavLink>
           {user.role === 'REQUESTER' && <NavLink to="/requests/new">New request</NavLink>}
            {user.role === 'DISPATCHER' && <NavLink to="/categories">Categories</NavLink>}

@@ -18,6 +18,7 @@ export default function Layout() {
           <strong>FixFlow</strong>
           <NavLink to="/requests" end>Requests</NavLink>
           {user.role === 'REQUESTER' && <NavLink to="/requests/new">New request</NavLink>}
+           {user.role === 'DISPATCHER' && <NavLink to="/categories">Categories</NavLink>}
         </nav>
         <div>
           <span>{user.fullName} ({user.role})</span>

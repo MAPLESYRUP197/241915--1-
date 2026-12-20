@@ -6,6 +6,8 @@ import StatusBadge from '../components/StatusBadge';
 import { useAuth } from '../context/authContext';
 import { useApi } from '../hooks/useApi';
 import { categoryLabel, useCategories } from '../hooks/useCategories';
+import DispatcherActions from '../components/DispatcherActions';
+import TechnicianActions from '../components/TechnicianActions';
 
 export default function RequestDetailsPage() {
   const { id } = useParams(); // the :id from the URL
@@ -75,7 +77,9 @@ export default function RequestDetailsPage() {
         </dl>
       </div>
 
-      {user.role === 'REQUESTER' && <RequesterActions request={request} onChanged={reload} />}
+            {user.role === 'REQUESTER' && <RequesterActions request={request} onChanged={reload} />}
+            {user.role === 'TECHNICIAN' && <TechnicianActions request={request} onChanged={reload} />}
+             {user.role === 'DISPATCHER' && <DispatcherActions request={request} onChanged={reload} />}
 
       <h3>History</h3>
       <HistoryTable history={request.history} currentUserId={user.id} />

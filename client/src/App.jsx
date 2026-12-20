@@ -7,6 +7,7 @@ import NotFoundPage from './pages/NotFoundPage';
 import RegisterPage from './pages/RegisterPage';
 import RequestDetailsPage from './pages/RequestDetailsPage';
 import RequestsPage from './pages/RequestsPage';
+import CategoriesPage from './pages/CategoriesPage';
 
 // All the routes of the app in one place.
 export default function App() {
@@ -24,6 +25,10 @@ export default function App() {
           {/* only requesters may create requests */}
           <Route element={<ProtectedRoute roles={['REQUESTER']} />}>
             <Route path="/requests/new" element={<NewRequestPage />} />
+          </Route>
+                    {/* only dispatchers manage categories */}
+          <Route element={<ProtectedRoute roles={['DISPATCHER']} />}>
+            <Route path="/categories" element={<CategoriesPage />} />
           </Route>
         </Route>
       </Route>

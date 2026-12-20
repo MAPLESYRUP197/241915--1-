@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApi } from './useApi';
 
-// Loads the active categories once. categories stays null until they have arrived.
+// Loads the active categories. categories stays null until they have arrived.
+// Call reload() after you change a category, to fetch the list again.
 export function useCategories() {
   const callApi = useApi();
   const [categories, setCategories] = useState(null);
   const [error, setError] = useState('');
+  const [reloadCount, setReloadCount] = useState(0);
+
+  const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
   useEffect(() => {
     let ignore = false; // ignore the answer if the page was left before it arrived
@@ -19,9 +23,9 @@ export function useCategories() {
     return () => {
       ignore = true;
     };
-  }, [callApi]);
+  }, [callApi, reloadCount]);
 
-  return { categories, error };
+  return { categories, error, reload };
 }
 
 // Deactivated categories are not in the list, so fall back to the id.

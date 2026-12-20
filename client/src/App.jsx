@@ -1,27 +1,59 @@
 import { useState } from 'react';
-import { api } from './api';
+import LoginForm from './components/LoginForm';
+import RegisterForm from './components/RegisterForm';
+import { clearSession, loadSession, saveSession } from './session';
 
 export default function App() {
-  const [message, setMessage] = useState('Not tested yet'); // state
+  const [session, setSession] = useState(loadSession); // reads the saved login once, at start
+  const [view, setView] = useState('login');
+  const [notice, setNotice] = useState('');
 
-  // event handler
-  const testConnection = async () => {
-    try {
-      const data = await api('/auth/login', {
-        method: 'POST',
-        body: { email: 'ali@campus.test', password: 'Password123' },
-      });
-      setMessage(`Connected! Logged in as ${data.user.fullName} (${data.user.role})`);
-    } catch (error) {
-      setMessage(`Failed: ${error.message}`);
-    }
+  const handleLoggedIn = (newSession) => {
+    saveSession(newSession);
+    setSession(newSession);
   };
 
+  const handleLogout = () => {
+    clearSession();
+    setSession(null);
+    setView('login');
+  };
+
+  const handleRegistered = () => {
+    setNotice('Account created. Please log in.');
+    setView('login');
+  };
+
+  const switchView = (next) => {
+    setNotice('');
+    setView(next);
+  };
+
+  if (session) {
+    return (
+      <div style={{ padding: 24 }}>
+        <h1>FixFlow</h1>
+        <p>Welcome, {session.user.fullName} ({session.user.role})</p>
+        <button onClick={handleLogout}>Log out</button>
+      </div>
+    );
+  }
+
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: 24, maxWidth: 400 }}>
       <h1>FixFlow</h1>
-      <button onClick={testConnection}>Test backend connection</button>
-      <p>{message}</p>
+      {notice && <p style={{ color: 'green' }}>{notice}</p>}
+      {view === 'login' ? (
+        <>
+          <LoginForm onLoggedIn={handleLoggedIn} />
+          <p>No account? <button onClick={() => switchView('register')}>Register</button></p>
+        </>
+      ) : (
+        <>
+          <RegisterForm onRegistered={handleRegistered} />
+          <p>Already registered? <button onClick={() => switchView('login')}>Log in</button></p>
+        </>
+      )}
     </div>
   );
 }

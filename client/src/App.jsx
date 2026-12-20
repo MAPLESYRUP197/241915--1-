@@ -1,59 +1,35 @@
-import { useState } from 'react';
-import LoginForm from './components/LoginForm';
-import RegisterForm from './components/RegisterForm';
-import { clearSession, loadSession, saveSession } from './session';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import Layout from './components/Layout';
+import ProtectedRoute from './components/ProtectedRoute';
+import LoginPage from './pages/LoginPage';
+import NewRequestPage from './pages/NewRequestPage';
+import NotFoundPage from './pages/NotFoundPage';
+import RegisterPage from './pages/RegisterPage';
+import RequestDetailsPage from './pages/RequestDetailsPage';
+import RequestsPage from './pages/RequestsPage';
 
+// All the routes of the app in one place.
 export default function App() {
-  const [session, setSession] = useState(loadSession); // reads the saved login once, at start
-  const [view, setView] = useState('login');
-  const [notice, setNotice] = useState('');
-
-  const handleLoggedIn = (newSession) => {
-    saveSession(newSession);
-    setSession(newSession);
-  };
-
-  const handleLogout = () => {
-    clearSession();
-    setSession(null);
-    setView('login');
-  };
-
-  const handleRegistered = () => {
-    setNotice('Account created. Please log in.');
-    setView('login');
-  };
-
-  const switchView = (next) => {
-    setNotice('');
-    setView(next);
-  };
-
-  if (session) {
-    return (
-      <div style={{ padding: 24 }}>
-        <h1>FixFlow</h1>
-        <p>Welcome, {session.user.fullName} ({session.user.role})</p>
-        <button onClick={handleLogout}>Log out</button>
-      </div>
-    );
-  }
-
   return (
-    <div style={{ padding: 24, maxWidth: 400 }}>
-      <h1>FixFlow</h1>
-      {notice && <p style={{ color: 'green' }}>{notice}</p>}
-      {view === 'login' ? (
-        <>
-          <LoginForm onLoggedIn={handleLoggedIn} />
-          <p>No account? <button onClick={() => switchView('register')}>Register</button></p>
-        </>
-      ) : (
-        <>
-          <RegisterForm onRegistered={handleRegistered} />
-          <p>Already registered? <button onClick={() => switchView('login')}>Log in</button></p>
-        </>
-      )}
-    </div>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+
+      {/* everything below needs a logged-in user */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<Layout />}>
+          <Route path="/requests" element={<RequestsPage />} />
+          <Route path="/requests/:id" element={<RequestDetailsPage />} />
+
+          {/* only requesters may create requests */}
+          <Route element={<ProtectedRoute roles={['REQUESTER']} />}>
+            <Route path="/requests/new" element={<NewRequestPage />} />
+          </Route>
+        </Route>
+      </Route>
+
+      <Route path="/" element={<Navigate to="/requests" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
   );
 }

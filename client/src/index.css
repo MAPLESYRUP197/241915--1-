@@ -17,19 +17,28 @@ body {
 }
 
 #root {
-  max-width: 960px;
+  max-width: 1000px;
   margin: 0 auto;
   text-align: left;
 }
 
+h1, h2, h3 {
+  margin-top: 0;
+}
+
 label {
+  display: block;
+  margin-bottom: 12px;
   font-weight: 600;
   font-size: 14px;
 }
 
-input {
+input, select, textarea {
   box-sizing: border-box;
+  display: block;
+  width: 100%;
   margin-top: 4px;
+  padding: 8px;
   border: 1px solid #9aa5b1;
   border-radius: 6px;
   font: inherit;
@@ -37,8 +46,14 @@ input {
   color: inherit;
 }
 
+option {
+  background: Canvas;
+  color: CanvasText;
+}
+
 button {
   padding: 8px 14px;
+  margin-right: 8px;
   border: 0;
   border-radius: 6px;
   background: #2563eb;
@@ -47,7 +62,126 @@ button {
   cursor: pointer;
 }
 
+button.secondary { background: #6b7280; }
+button.danger { background: #dc2626; }
+
 button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.error { color: #dc2626; }
+.success { color: #16a34a; }
+
+.auth-page {
+  max-width: 400px;
+  margin: 40px auto;
+  padding: 0 16px;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #9aa5b1;
+}
+
+.topbar nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.topbar a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.topbar a.active {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.topbar span {
+  margin-right: 12px;
+}
+
+.page {
+  padding: 16px;
+}
+
+.card {
+  border: 1px solid #9aa5b1;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.filters label {
+  margin-bottom: 0;
+  min-width: 150px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid #9aa5b1;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: white;
+  background: #6b7280;
+}
+
+.badge-OPEN { background: #2563eb; }
+.badge-ASSIGNED { background: #7c3aed; }
+.badge-IN_PROGRESS { background: #d97706; }
+.badge-RESOLVED { background: #0d9488; }
+.badge-CLOSED { background: #16a34a; }
+.badge-CANCELLED { background: #6b7280; }
+
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.details dt { font-weight: 600; }
+.details dd { margin: 0; }
+
+.actions {
+  margin: 16px 0;
 }

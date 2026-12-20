@@ -1,15 +1,10 @@
-// Reusable labelled input. Everything it needs comes in through props.
-export default function Field({ label, type = 'text', value, onChange, ...rest }) {
+// Reusable labelled form control. It is an <input> by default;
+// use as="select" or as="textarea" for the other kinds. Everything comes in as props.
+export default function Field({ label, as: Control = 'input', children, ...rest }) {
   return (
-    <label style={{ display: 'block', marginBottom: 12 }}>
+    <label>
       {label}
-      <input
-        type={type}
-        value={value}
-        onChange={onChange}
-        style={{ display: 'block', width: '100%', padding: 8 }}
-        {...rest}
-      />
+      <Control {...rest}>{children}</Control>
     </label>
   );
 }

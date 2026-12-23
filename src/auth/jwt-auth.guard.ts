@@ -18,17 +18,19 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     let payload: { sub: number };
+    // 3. Verify token signature and expiration
     try {
       payload = await this.jwtService.verifyAsync(header.slice(7)); // checks signature + expiry
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
-
+    // 3. Verify token signature and expiration
     // The role comes from the stored user, not from the token.
     const user = await this.usersService.findById(payload.sub);
     if (!user) {
       throw new UnauthorizedException('User no longer exists');
     }
+    // 5. Attach authenticated user to the request
     req.user = { id: user.id, role: user.role };
     return true;
   }

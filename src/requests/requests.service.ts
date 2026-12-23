@@ -2,16 +2,15 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CategoriesService } from '../categories/categories.service';
+import { Prisma, RequestStatus, Role, ServiceRequest } from '@prisma/client';
 import { AuthUser } from '../common/current-user.decorator';
 import { isEmptyUpdate } from '../common/helpers';
+import { isUniqueViolation } from '../common/prisma-errors';
 import { trace } from '../common/trace';
-import { FIXFLOW_STORE, FixflowStore } from '../storage/store.interface';
-import { RequestRecord, RequestStatus, Role } from '../storage/types';
+import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { AssignDto } from './dto/assign.dto';
 import { CreateRequestDto } from './dto/create-request.dto';
@@ -23,72 +22,78 @@ import { UpdateRequestDto } from './dto/update-request.dto';
 
 const MAX_ACTIVE_REQUESTS = 5; // per requester
 const MAX_TECHNICIAN_JOBS = 3; // ASSIGNED + IN_PROGRESS per technician
+const FINISHED = [RequestStatus.CLOSED, RequestStatus.CANCELLED];
+const WORKING = [RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS];
 
-// IMPORTANT (concurrency): none of the methods below use "await". Node runs
-// one piece of JavaScript at a time, so every "check then change" block runs
-// from start to end without another request getting in between.
-// Each method first does ALL its checks and only then changes data, so a
-// rejected action changes nothing (no status change, no history row).
+// "tx" is the database connection of one transaction.
+type Db = Prisma.TransactionClient;
+
+// HOW THE RULES STAY SAFE WHEN REQUESTS RACE
+// 1. Every change that has to be all-or-nothing runs inside prisma.$transaction().
+//    If anything throws, the status change AND its history row are rolled back together.
+// 2. A limit (5 active requests, 3 jobs) is "count, then insert". To stop two requests from
+//    counting at the same time, the transaction first locks the owner's row
+//    (SELECT ... FOR UPDATE). The second request waits there, and then counts the new total.
+// 3. A status change only happens if the request still has the status we expect
+//    (updateMany with "where status = from"). If someone changed it first, 0 rows
+//    change and we answer 409.
 @Injectable()
 export class RequestsService {
   constructor(
-    @Inject(FIXFLOW_STORE) private store: FixflowStore,
+    private prisma: PrismaService,
     private usersService: UsersService,
-    private categoriesService: CategoriesService,
   ) {}
 
   // ---------- create / list / details / edit / cancel ----------
 
   create(user: AuthUser, dto: CreateRequestDto) {
     trace('Service: RequestsService.create');
-    this.assertCategoryUsable(dto.categoryId);
-    if (this.countActive(user.id) >= MAX_ACTIVE_REQUESTS) {
-      throw new ConflictException('You already have 5 active requests');
-    }
-
-    const now = new Date().toISOString();
-    const request: RequestRecord = {
-      id: this.store.nextId('request'),
-      title: dto.title,
-      description: dto.description,
-      categoryId: dto.categoryId,
-      building: dto.building,
-      room: dto.room,
-      priority: dto.priority,
-      status: RequestStatus.OPEN,
-      requesterId: user.id, // from the token, never from the body
-      assignedTechnicianId: null,
-      resolutionNote: null,
-      resolvedByTechnicianId: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.store.requests.push(request);
-    this.addHistory(request, null, RequestStatus.OPEN, user.id, null); // creation event
-    return request;
+    return this.prisma.$transaction(async (tx) => {
+      await this.assertCategoryUsable(tx, dto.categoryId);
+      await this.lockUser(tx, user.id);
+      if ((await this.countActive(tx, user.id)) >= MAX_ACTIVE_REQUESTS) {
+        throw new ConflictException('You already have 5 active requests');
+      }
+      return tx.serviceRequest.create({
+        data: {
+          title: dto.title,
+          description: dto.description,
+          categoryId: dto.categoryId,
+          building: dto.building,
+          room: dto.room,
+          priority: dto.priority,
+          requesterId: user.id, // from the token, never from the body
+          history: { create: { oldStatus: null, newStatus: RequestStatus.OPEN, actorId: user.id } }, // creation event
+        },
+      });
+    });
   }
 
-  list(user: AuthUser, query: ListRequestsQueryDto) {
+  async list(user: AuthUser, query: ListRequestsQueryDto) {
     // 1) scope by role first, so totals only count records the user may see
-    let items = this.store.requests.filter((r) => this.canView(user, r));
+    const where: Prisma.ServiceRequestWhereInput = {};
+    if (user.role === Role.REQUESTER) where.requesterId = user.id;
+    if (user.role === Role.TECHNICIAN) where.assignedTechnicianId = user.id;
 
     // 2) filters (all of them apply together)
-    if (query.search) {
-      const text = query.search.toLowerCase();
-      items = items.filter((r) => r.title.toLowerCase().includes(text));
-    }
-    if (query.categoryId !== undefined) items = items.filter((r) => r.categoryId === query.categoryId);
-    if (query.status) items = items.filter((r) => r.status === query.status);
-    if (query.priority) items = items.filter((r) => r.priority === query.priority);
+    if (query.search) where.title = { contains: query.search, mode: 'insensitive' };
+    if (query.categoryId !== undefined) where.categoryId = query.categoryId;
+    if (query.status) where.status = query.status;
+    if (query.priority) where.priority = query.priority;
 
-    // 3) newest first, id as tie-breaker
-    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+    // 3) total + one page, newest first with id as tie-breaker
+    const [totalItems, items] = await this.prisma.$transaction([
+      this.prisma.serviceRequest.count({ where }),
+      this.prisma.serviceRequest.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+    ]);
 
-    // 4) totals, then the page
-    const totalItems = items.length;
-    const start = (query.page - 1) * query.limit;
     return {
-      items: items.slice(start, start + query.limit),
+      items,
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -98,213 +103,234 @@ export class RequestsService {
     };
   }
 
-  findOne(user: AuthUser, id: number) {
-    const request = this.getOr404(id);
-    if (!this.canView(user, request)) {
+  async findOne(user: AuthUser, id: number) {
+    const found = await this.prisma.serviceRequest.findUnique({
+      where: { id },
+      include: {
+        assignedTechnician: { select: { id: true, fullName: true } },
+        history: { orderBy: { id: 'asc' } }, // oldest first
+      },
+    });
+    if (!found) throw new NotFoundException('Request not found');
+    if (!this.canView(user, found)) {
       throw new ForbiddenException('You are not allowed to see this request');
     }
 
-    const technician = request.assignedTechnicianId
-      ? this.usersService.findById(request.assignedTechnicianId)
-      : undefined;
-    const history = this.store.history
-      .filter((h) => h.requestId === request.id)
-      .sort((a, b) => a.id - b.id); // oldest first
+    const { assignedTechnician, ...request } = found;
     return {
       ...request,
-      assignment: technician
-        ? { technicianId: technician.id, technicianName: technician.fullName }
+      assignment: assignedTechnician
+        ? { technicianId: assignedTechnician.id, technicianName: assignedTechnician.fullName }
         : null,
-      history,
     };
   }
 
-  update(user: AuthUser, id: number, dto: UpdateRequestDto) {
-    const request = this.getOr404(id);
+  async update(user: AuthUser, id: number, dto: UpdateRequestDto) {
+    const request = await this.getOr404(id);
     this.assertOwner(user, request);
     if (isEmptyUpdate(dto)) throw new BadRequestException('Send at least one field to update');
-    if (request.status !== RequestStatus.OPEN) {
-      throw new ConflictException('Only OPEN requests can be edited');
-    }
-    if (dto.categoryId !== undefined) this.assertCategoryUsable(dto.categoryId);
+    this.assertStatus(request, RequestStatus.OPEN, 'Only OPEN requests can be edited');
+    if (dto.categoryId !== undefined) await this.assertCategoryUsable(this.prisma, dto.categoryId);
 
-    // only whitelisted fields can be in dto, so owner/status/history are safe
-    Object.assign(request, dto);
-    request.updatedAt = new Date().toISOString();
-    return request;
+    // only whitelisted fields can be in dto; undefined fields are not changed.
+    // "status: OPEN" in the where makes sure nobody assigned it in the meantime.
+    const changed = await this.prisma.serviceRequest.updateMany({
+      where: { id, status: RequestStatus.OPEN },
+      data: {
+        title: dto.title,
+        description: dto.description,
+        categoryId: dto.categoryId,
+        building: dto.building,
+        room: dto.room,
+        priority: dto.priority,
+      },
+    });
+    if (changed.count === 0) throw new ConflictException('Only OPEN requests can be edited');
+    return this.getOr404(id);
   }
 
-  cancel(user: AuthUser, id: number) {
-    const request = this.getOr404(id);
+  async cancel(user: AuthUser, id: number) {
+    const request = await this.getOr404(id);
     this.assertOwner(user, request);
     this.assertStatus(request, RequestStatus.OPEN, 'Only OPEN requests can be cancelled');
-    this.changeStatus(request, RequestStatus.CANCELLED, user.id, null);
-    return request;
+    return this.prisma.$transaction((tx) =>
+      this.move(tx, id, RequestStatus.OPEN, RequestStatus.CANCELLED, user.id, null),
+    );
   }
 
   // ---------- dispatcher ----------
 
-  assign(user: AuthUser, id: number, dto: AssignDto) {
-    const request = this.getOr404(id);
+  async assign(user: AuthUser, id: number, dto: AssignDto) {
+    const request = await this.getOr404(id);
     this.assertStatus(request, RequestStatus.OPEN, 'Only OPEN requests can be assigned');
 
-    const technician = this.usersService.findById(dto.technicianId);
-    if (!technician || technician.role !== Role.TECHNICIAN) {
-      throw new NotFoundException('Technician not found');
-    }
-    if (!technician.categoryIds.includes(request.categoryId)) {
+    const technician = await this.usersService.findTechnician(dto.technicianId);
+    if (!technician) throw new NotFoundException('Technician not found');
+    if (!technician.supportedCategories.some((c) => c.id === request.categoryId)) {
       throw new BadRequestException('This technician does not support the request category');
     }
-    if (this.countWorkload(technician.id) >= MAX_TECHNICIAN_JOBS) {
-      throw new ConflictException('This technician already has 3 active jobs');
-    }
 
-    request.assignedTechnicianId = technician.id;
-    this.changeStatus(request, RequestStatus.ASSIGNED, user.id, null);
-    return request;
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockUser(tx, technician.id); // one assignment at a time per technician
+      const workload = await tx.serviceRequest.count({
+        where: { assignedTechnicianId: technician.id, status: { in: WORKING } },
+      });
+      if (workload >= MAX_TECHNICIAN_JOBS) {
+        throw new ConflictException('This technician already has 3 active jobs');
+      }
+      return this.move(tx, id, RequestStatus.OPEN, RequestStatus.ASSIGNED, user.id, null, {
+        assignedTechnicianId: technician.id,
+      });
+    });
   }
 
   // ---------- technician ----------
 
-  start(user: AuthUser, id: number) {
-    const request = this.getOr404(id);
+  async start(user: AuthUser, id: number) {
+    const request = await this.getOr404(id);
     this.assertAssignedTo(user, request);
     this.assertStatus(request, RequestStatus.ASSIGNED, 'Only ASSIGNED requests can be started');
-    this.changeStatus(request, RequestStatus.IN_PROGRESS, user.id, null);
-    return request;
+    return this.prisma.$transaction((tx) =>
+      this.move(tx, id, RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS, user.id, null),
+    );
   }
 
-  resolve(user: AuthUser, id: number, dto: ResolveDto) {
-    const request = this.getOr404(id);
+  async resolve(user: AuthUser, id: number, dto: ResolveDto) {
+    const request = await this.getOr404(id);
     this.assertAssignedTo(user, request);
     this.assertStatus(request, RequestStatus.IN_PROGRESS, 'Only IN_PROGRESS requests can be resolved');
-
-    request.resolutionNote = dto.resolutionNote;
-    request.resolvedByTechnicianId = user.id; // used later to attribute feedback
-    this.changeStatus(request, RequestStatus.RESOLVED, user.id, dto.resolutionNote);
-    return request;
+    return this.prisma.$transaction((tx) =>
+      this.move(tx, id, RequestStatus.IN_PROGRESS, RequestStatus.RESOLVED, user.id, dto.resolutionNote, {
+        resolutionNote: dto.resolutionNote,
+        resolvedByTechnicianId: user.id, // used later to attribute feedback
+      }),
+    );
   }
 
   // ---------- requester (owner) ----------
 
-  close(user: AuthUser, id: number) {
-    const request = this.getOr404(id);
+  async close(user: AuthUser, id: number) {
+    const request = await this.getOr404(id);
     this.assertOwner(user, request);
     this.assertStatus(request, RequestStatus.RESOLVED, 'Only RESOLVED requests can be closed');
-    this.changeStatus(request, RequestStatus.CLOSED, user.id, null);
-    return request;
+    return this.prisma.$transaction((tx) =>
+      this.move(tx, id, RequestStatus.RESOLVED, RequestStatus.CLOSED, user.id, null),
+    );
   }
 
-  reopen(user: AuthUser, id: number, dto: ReopenDto) {
-    const request = this.getOr404(id);
+  async reopen(user: AuthUser, id: number, dto: ReopenDto) {
+    const request = await this.getOr404(id);
     this.assertOwner(user, request);
     this.assertStatus(request, RequestStatus.RESOLVED, 'Only RESOLVED requests can be reopened');
-    // A RESOLVED request still counts as active, so an owner who already has
-    // 5 active requests cannot reopen.
-    if (this.countActive(user.id) >= MAX_ACTIVE_REQUESTS) {
-      throw new ConflictException('You already have 5 active requests');
-    }
 
-    request.assignedTechnicianId = null; // assignment is cleared
-    request.resolutionNote = null;
-    request.resolvedByTechnicianId = null;
-    this.changeStatus(request, RequestStatus.OPEN, user.id, dto.reason);
-    return request;
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockUser(tx, user.id);
+      // A RESOLVED request still counts as active, so an owner who already has
+      // 5 active requests cannot reopen.
+      if ((await this.countActive(tx, user.id)) >= MAX_ACTIVE_REQUESTS) {
+        throw new ConflictException('You already have 5 active requests');
+      }
+      return this.move(tx, id, RequestStatus.RESOLVED, RequestStatus.OPEN, user.id, dto.reason, {
+        assignedTechnicianId: null, // assignment is cleared
+        resolutionNote: null,
+        resolvedByTechnicianId: null,
+      });
+    });
   }
 
-  addFeedback(user: AuthUser, id: number, dto: FeedbackDto) {
-    const request = this.getOr404(id);
+  async addFeedback(user: AuthUser, id: number, dto: FeedbackDto) {
+    const request = await this.getOr404(id);
     this.assertOwner(user, request);
     this.assertStatus(request, RequestStatus.CLOSED, 'Feedback is only allowed for CLOSED requests');
-    if (this.store.feedback.some((f) => f.requestId === request.id)) {
-      throw new ConflictException('Feedback was already submitted for this request');
-    }
 
-    const feedback = {
-      id: this.store.nextId('feedback'),
-      requestId: request.id,
-      userId: user.id,
-      technicianId: request.resolvedByTechnicianId, // the technician who did the final repair
-      rating: dto.rating,
-      comment: dto.comment ?? null,
-      createdAt: new Date().toISOString(),
-    };
-    this.store.feedback.push(feedback);
-    return feedback;
+    try {
+      return await this.prisma.feedback.create({
+        data: {
+          requestId: id,
+          userId: user.id,
+          technicianId: request.resolvedByTechnicianId, // the technician who did the final repair
+          rating: dto.rating,
+          comment: dto.comment ?? null,
+        },
+      });
+    } catch (error) {
+      // requestId is unique in the feedback table: the database blocks a second feedback
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('Feedback was already submitted for this request');
+      }
+      throw error;
+    }
   }
 
   // ---------- small helpers ----------
 
-  private getOr404(id: number) {
-    const request = this.store.requests.find((r) => r.id === id);
+  private async getOr404(id: number) {
+    const request = await this.prisma.serviceRequest.findUnique({ where: { id } });
     if (!request) throw new NotFoundException('Request not found');
     return request;
   }
 
   // who may see a request: dispatcher all, requester own, technician assigned
-  private canView(user: AuthUser, request: RequestRecord) {
+  private canView(user: AuthUser, request: ServiceRequest) {
     if (user.role === Role.DISPATCHER) return true;
     if (user.role === Role.REQUESTER) return request.requesterId === user.id;
     return request.assignedTechnicianId === user.id;
   }
 
-  private assertOwner(user: AuthUser, request: RequestRecord) {
+  private assertOwner(user: AuthUser, request: ServiceRequest) {
     if (request.requesterId !== user.id) {
       throw new ForbiddenException('This request belongs to another user');
     }
   }
 
-  private assertAssignedTo(user: AuthUser, request: RequestRecord) {
+  private assertAssignedTo(user: AuthUser, request: ServiceRequest) {
     if (request.assignedTechnicianId !== user.id) {
       throw new ForbiddenException('This request is not assigned to you');
     }
   }
 
-  private assertStatus(request: RequestRecord, expected: RequestStatus, message: string) {
+  private assertStatus(request: ServiceRequest, expected: RequestStatus, message: string) {
     if (request.status !== expected) throw new ConflictException(message);
   }
 
-  private assertCategoryUsable(categoryId: number) {
-    const category = this.categoriesService.findById(categoryId);
+  private async assertCategoryUsable(db: Db, categoryId: number) {
+    const category = await db.category.findUnique({ where: { id: categoryId } });
     if (!category || !category.active) {
       throw new BadRequestException('Category does not exist or is not active');
     }
   }
 
-  private countActive(requesterId: number) {
-    return this.store.requests.filter(
-      (r) =>
-        r.requesterId === requesterId &&
-        r.status !== RequestStatus.CLOSED &&
-        r.status !== RequestStatus.CANCELLED,
-    ).length;
+  // Locks one user row until the transaction ends. Other transactions that lock the
+  // same user wait here, so their "count, then insert" steps cannot overlap.
+  private async lockUser(tx: Db, userId: number) {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
   }
 
-  private countWorkload(technicianId: number) {
-    return this.store.requests.filter(
-      (r) =>
-        r.assignedTechnicianId === technicianId &&
-        (r.status === RequestStatus.ASSIGNED || r.status === RequestStatus.IN_PROGRESS),
-    ).length;
-  }
-
-  // the only place where a status is changed: updates the request and writes history
-  private changeStatus(request: RequestRecord, newStatus: RequestStatus, actorId: number, note: string | null) {
-    const oldStatus = request.status;
-    request.status = newStatus;
-    request.updatedAt = new Date().toISOString();
-    this.addHistory(request, oldStatus, newStatus, actorId, note);
-  }
-
-  private addHistory(request: RequestRecord, oldStatus: RequestStatus | null, newStatus: RequestStatus, actorId: number, note: string | null) {
-    this.store.history.push({
-      id: this.store.nextId('history'),
-      requestId: request.id,
-      oldStatus,
-      newStatus,
-      actorId,
-      note,
-      createdAt: new Date().toISOString(),
+  private countActive(db: Db, requesterId: number) {
+    return db.serviceRequest.count({
+      where: { requesterId, status: { notIn: FINISHED } },
     });
+  }
+
+  // The only place where a status changes: it updates the request and writes the history
+  // row. Call it inside a transaction so both succeed or both are undone.
+  private async move(
+    tx: Db,
+    id: number,
+    from: RequestStatus,
+    to: RequestStatus,
+    actorId: number,
+    note: string | null,
+    extra: Prisma.ServiceRequestUncheckedUpdateManyInput = {},
+  ) {
+    const changed = await tx.serviceRequest.updateMany({
+      where: { id, status: from }, // only if nobody changed the status in the meantime
+      data: { ...extra, status: to },
+    });
+    if (changed.count === 0) {
+      throw new ConflictException('The request was changed by someone else. Please reload.');
+    }
+    await tx.statusHistory.create({ data: { requestId: id, oldStatus: from, newStatus: to, actorId, note } });
+    return tx.serviceRequest.findUniqueOrThrow({ where: { id } });
   }
 }

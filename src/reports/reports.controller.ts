@@ -3,7 +3,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { AuthUser, CurrentUser } from '../common/current-user.decorator';
 import { Roles } from '../common/roles.decorator';
-import { Role } from '../storage/types';
+import { Role } from '@prisma/client';
 import { ReportsService } from './reports.service';
 
 @Controller()

@@ -1,5 +1,5 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
-import { Role } from '../storage/types';
+import { Role } from '@prisma/client';
 
 // The logged-in user, put on the request by JwtAuthGuard.
 export interface AuthUser {

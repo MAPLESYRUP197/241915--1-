@@ -5,7 +5,7 @@ import { AuthUser, CurrentUser } from '../common/current-user.decorator';
 import { ParseIdPipe } from '../common/parse-id.pipe';
 import { Roles } from '../common/roles.decorator';
 import { trace } from '../common/trace';
-import { Role } from '../storage/types';
+import { Role } from '@prisma/client';
 import { AssignDto } from './dto/assign.dto';
 import { CreateRequestDto } from './dto/create-request.dto';
 import { FeedbackDto } from './dto/feedback.dto';

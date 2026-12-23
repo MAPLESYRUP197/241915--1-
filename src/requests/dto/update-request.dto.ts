@@ -1,6 +1,6 @@
 import { IsEnum, IsInt, IsOptional, IsString, Min, MaxLength, MinLength } from 'class-validator';
 import { Trim } from '../../common/helpers';
-import { Priority } from '../../storage/types';
+import { Priority } from '@prisma/client';
 
 // Same rules as create, every field optional.
 // status, requesterId, assignedTechnicianId, timestamps and history are not

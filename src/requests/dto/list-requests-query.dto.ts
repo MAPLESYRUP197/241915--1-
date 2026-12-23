@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { Trim } from '../../common/helpers';
-import { Priority, RequestStatus } from '../../storage/types';
+import { Priority, RequestStatus } from '@prisma/client';
 
 // Query strings are always text, so numbers are converted with @Type(() => Number)
 // and then checked. "abc" becomes NaN and "1.5" is not an integer, so both fail.

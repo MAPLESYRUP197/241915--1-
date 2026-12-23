@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../common/roles.decorator';
 import { trace } from '../common/trace';
-import { Role } from '../storage/types';
+import { Role } from '@prisma/client';
 
 // Reads @Roles(...) and compares it with the logged-in user's role.
 // Wrong role -> 403. (Ownership checks are done in the services.)

@@ -1,13 +1,12 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { CategoriesModule } from '../categories/categories.module';
-import { StorageModule } from '../storage/storage.module';
+import { PrismaModule } from '../prisma/prisma.module';
 import { UsersModule } from '../users/users.module';
 import { RequestsController } from './requests.controller';
 import { RequestsService } from './requests.service';
 
 @Module({
-  imports: [StorageModule, AuthModule, UsersModule, CategoriesModule],
+  imports: [PrismaModule, AuthModule, UsersModule],
   controllers: [RequestsController],
   providers: [RequestsService],
 })

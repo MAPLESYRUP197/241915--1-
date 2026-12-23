@@ -6,7 +6,7 @@ import { UsersService } from '../users/users.service';
 // Checks the Bearer token. Missing / invalid / expired -> 401.
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private jwtService: JwtService, private usersService: UsersService) {}
+  constructor(private jwtService: JwtService, private usersService: UsersService) { }
 
   async canActivate(context: ExecutionContext) {
     trace('Guard: JwtAuthGuard');
@@ -26,7 +26,7 @@ export class JwtAuthGuard implements CanActivate {
     }
     // 3. Verify token signature and expiration
     // The role comes from the stored user, not from the token.
-    const user = this.usersService.findById(payload.sub);
+    const user = await this.usersService.findById(payload.sub);
     if (!user) {
       throw new UnauthorizedException('User no longer exists');
     }

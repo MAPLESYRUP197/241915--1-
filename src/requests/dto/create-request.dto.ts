@@ -1,6 +1,6 @@
 import { IsEnum, IsInt, IsString, Min, MaxLength, MinLength } from 'class-validator';
 import { Trim } from '../../common/helpers';
-import { Priority } from '../../storage/types';
+import { Priority } from '@prisma/client';
 
 export class CreateRequestDto {
   @Trim()

@@ -19,7 +19,7 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = this.usersService.findByEmail(dto.email);
+    const user = await this.usersService.findByEmail(dto.email);
     const ok = user ? await comparePassword(dto.password, user.passwordHash) : false;
     if (!user || !ok) {
       // same message for unknown email and wrong password

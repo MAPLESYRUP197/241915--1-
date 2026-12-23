@@ -3,12 +3,17 @@
   "version": "1.0.0",
   "description": "FixFlow - Campus Maintenance and Service Dispatch API (NestJS)",
   "private": true,
+    
+  "prisma": {
+    "seed": "ts-node prisma/seed.ts"
+  },
   "scripts": {
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:trace": "TRACE_LIFECYCLE=true nest start",
-    "seed": "ts-node src/seed-cli.ts",
+    "seed": "ts-node prisma/seed.ts",
+    "race": "node scripts/race-test.js",
     "token:expired": "ts-node scripts/expired-token.ts",
     "test": "jest --runInBand"
   },

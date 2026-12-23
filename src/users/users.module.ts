@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { StorageModule } from '../storage/storage.module';
+import { PrismaModule } from '../prisma/prisma.module';
 import { UsersService } from './users.service';
 
 @Module({
-  imports: [StorageModule],
+  imports: [PrismaModule],
   providers: [UsersService],
   exports: [UsersService],
 })

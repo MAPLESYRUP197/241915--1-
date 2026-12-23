@@ -1,72 +1,79 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { Prisma, RequestStatus, Role } from '@prisma/client';
 import { AuthUser } from '../common/current-user.decorator';
-import { FIXFLOW_STORE, FixflowStore } from '../storage/store.interface';
-import { RequestRecord, RequestStatus, Role } from '../storage/types';
+import { PrismaService } from '../prisma/prisma.service';
 
-// Everything here is counted from the stored data each time it is asked for.
+const WORKING = [RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS];
+
+// Everything here is counted by the database each time it is asked for.
 @Injectable()
 export class ReportsService {
-  constructor(@Inject(FIXFLOW_STORE) private store: FixflowStore) {}
+  constructor(private prisma: PrismaService) {}
 
-  dashboard(user: AuthUser) {
+  async dashboard(user: AuthUser) {
     if (user.role === Role.REQUESTER) {
-      const mine = this.store.requests.filter((r) => r.requesterId === user.id);
-      return { role: user.role, countsByStatus: this.countByStatus(mine) };
+      return { role: user.role, countsByStatus: await this.countByStatus({ requesterId: user.id }) };
     }
 
     if (user.role === Role.TECHNICIAN) {
-      const assigned = this.store.requests.filter((r) => r.assignedTechnicianId === user.id);
       return {
         role: user.role,
-        countsByStatus: this.countByStatus(assigned),
-        currentWorkload: this.workload(user.id),
+        countsByStatus: await this.countByStatus({ assignedTechnicianId: user.id }),
+        currentWorkload: await this.workload(user.id),
       };
     }
 
     // dispatcher: whole system
-    const categoryCounts = this.store.categories.map((c) => ({
-      categoryId: c.id,
-      name: c.name,
-      count: this.store.requests.filter((r) => r.categoryId === c.id).length,
-    }));
+    const categories = await this.prisma.category.findMany({
+      orderBy: { id: 'asc' },
+      select: { id: true, name: true, _count: { select: { requests: true } } },
+    });
     return {
       role: user.role,
-      countsByStatus: this.countByStatus(this.store.requests),
-      countsByCategory: categoryCounts,
-      technicians: this.technicianReport(),
+      countsByStatus: await this.countByStatus({}),
+      countsByCategory: categories.map((c) => ({ categoryId: c.id, name: c.name, count: c._count.requests })),
+      technicians: await this.technicianReport(),
     };
   }
 
   // workload + feedback count + average rating for every technician
-  technicianReport() {
-    return this.store.users
-      .filter((u) => u.role === Role.TECHNICIAN)
-      .map((t) => {
-        const ratings = this.store.feedback.filter((f) => f.technicianId === t.id).map((f) => f.rating);
-        const sum = ratings.reduce((total, rating) => total + rating, 0);
+  async technicianReport() {
+    const technicians = await this.prisma.user.findMany({
+      where: { role: Role.TECHNICIAN },
+      orderBy: { id: 'asc' },
+    });
+
+    return Promise.all(
+      technicians.map(async (t) => {
+        const feedback = await this.prisma.feedback.aggregate({
+          where: { technicianId: t.id },
+          _count: { _all: true },
+          _avg: { rating: true },
+        });
+        const average = feedback._avg.rating;
         return {
           technicianId: t.id,
           fullName: t.fullName,
-          currentWorkload: this.workload(t.id),
-          feedbackCount: ratings.length,
-          averageRating: ratings.length === 0 ? null : Math.round((sum / ratings.length) * 100) / 100,
+          currentWorkload: await this.workload(t.id),
+          feedbackCount: feedback._count._all,
+          averageRating: average === null ? null : Math.round(average * 100) / 100,
         };
-      });
+      }),
+    );
   }
 
   private workload(technicianId: number) {
-    return this.store.requests.filter(
-      (r) =>
-        r.assignedTechnicianId === technicianId &&
-        (r.status === RequestStatus.ASSIGNED || r.status === RequestStatus.IN_PROGRESS),
-    ).length;
+    return this.prisma.serviceRequest.count({
+      where: { assignedTechnicianId: technicianId, status: { in: WORKING } },
+    });
   }
 
   // every status is listed, even when its count is 0
-  private countByStatus(requests: RequestRecord[]) {
+  private async countByStatus(where: Prisma.ServiceRequestWhereInput) {
+    const rows = await this.prisma.serviceRequest.groupBy({ by: ['status'], where, _count: { _all: true } });
     const counts: Record<string, number> = {};
     for (const status of Object.values(RequestStatus)) counts[status] = 0;
-    for (const r of requests) counts[r.status] += 1;
+    for (const row of rows) counts[row.status] = row._count._all;
     return counts;
   }
 }
